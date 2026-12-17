@@ -1,0 +1,117 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# The workflow only reads the repository. No job gets a token that can write.
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ELAN_INIT_COMMIT: a39a93da45933cf1244b1cda1a300b5804366a15
+  ELAN_INIT_SHA256: 4e745b036b1b79a11c88efd607032cf10bf81ed51eada7a8428078975cb26727
+  LEAN_GITHASH: 8ace68f13a4e75a6379035dc8cb6366221ca8c1d
+
+jobs:
+  # Job 1: build from source in the sandbox, export, and replay the export through
+  # Lean's kernel, leanchecker-paranoid and the four external kernels
+  # (lean4lean, nanoda, con-leche, con-ron). Fails on any non-standard axiom.
+  check:
+    name: lake check --paranoid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source guard
+        run: bash scripts/source_guard.sh
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          # Ubuntu 24.04 blocks unprivileged user namespaces by default; bwrap needs them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / true
+      - name: Install elan (pinned installer, checksum verified)
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh" -o "$RUNNER_TEMP/elan-init.sh"
+          echo "${ELAN_INIT_SHA256}  $RUNNER_TEMP/elan-init.sh" | sha256sum -c -
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned Lean toolchain
+        run: |
+          elan --version
+          lean --version
+          test "$(lean --githash)" = "${LEAN_GITHASH}"
+          for b in leanexport leanchecker-paranoid lean4lean nanoda_bin con-leche con-ron; do
+            test -x "$(dirname "$(elan which lean)")/$b"
+          done
+      - name: No build outputs before the check
+        run: test ! -e .lake
+      - name: lake check --paranoid
+        run: |
+          set -o pipefail
+          lake check --paranoid --json | tee "$RUNNER_TEMP/check-report.json"
+      - name: Report says sandboxed, accepted, and all kernels ran
+        run: python3 scripts/assert_report.py "$RUNNER_TEMP/check-report.json"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: check-report
+          path: ${{ runner.temp }}/check-report.json
+          if-no-files-found: warn
+
+  # Job 2: prove that KochMarl/Tiling.lean proves exactly the statements of
+  # Challenge.lean, with the same definitions, the permitted axioms only, and
+  # accepted by all kernels.
+  comparator:
+    name: lake comparator --paranoid
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source guard
+        run: bash scripts/source_guard.sh
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / true
+      - name: Install elan (pinned installer, checksum verified)
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/leanprover/elan/${ELAN_INIT_COMMIT}/elan-init.sh" -o "$RUNNER_TEMP/elan-init.sh"
+          echo "${ELAN_INIT_SHA256}  $RUNNER_TEMP/elan-init.sh" | sha256sum -c -
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Install the pinned Lean toolchain
+        run: |
+          lean --version
+          test "$(lean --githash)" = "${LEAN_GITHASH}"
+      - name: No build outputs before the check
+        run: test ! -e .lake
+      - name: lake comparator --paranoid
+        run: |
+          set -o pipefail
+          lake comparator --paranoid --json | tee "$RUNNER_TEMP/comparator-report.json"
+      - name: Report says sandboxed, accepted, and all kernels ran
+        run: python3 scripts/assert_report.py "$RUNNER_TEMP/comparator-report.json" --comparator
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: comparator-report
+          path: ${{ runner.temp }}/comparator-report.json
+          if-no-files-found: warn

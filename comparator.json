@@ -1,0 +1,29 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "KochMarl.Tiling",
+  "theorem_names": [
+    "KochMarl.lemma_III_1_upper",
+    "KochMarl.lemma_III_1_upper_mixture",
+    "KochMarl.lemma_III_1_achievable",
+    "KochMarl.remark_III_1",
+    "KochMarl.corollary_III_1_dec_upper",
+    "KochMarl.corollary_III_1_dec_attained",
+    "KochMarl.corollary_III_1_com",
+    "KochMarl.corollary_III_1_gap",
+    "KochMarl.gap_pos",
+    "KochMarl.failure_reward_dec_upper",
+    "KochMarl.failure_reward_dec_attained",
+    "KochMarl.failure_reward_gap",
+    "KochMarl.remark_III_2",
+    "KochMarl.proposition_III_1_upper",
+    "KochMarl.proposition_III_1_upper_mixture",
+    "KochMarl.proposition_III_1_achievable",
+    "KochMarl.theorem_III_1_separation"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}
