@@ -71,7 +71,7 @@ statements of `Challenge.lean` over the same definitions.
 ## Verification pipeline
 
 The workflow [`.github/workflows/verify.yml`](.github/workflows/verify.yml) runs two
-independent jobs on every push, each from a clean checkout without build cache.
+independent jobs on every push, each from a clean checkout without build outputs.
 
 | Job | Command | Establishes |
 |---|---|---|
@@ -81,8 +81,9 @@ independent jobs on every push, each from a clean checkout without build cache.
 Hardening:
 
 * The workflow token is read-only. Actions are pinned to commit hashes. Credentials are
-  not persisted in the checkout. No cache is restored, Mathlib is built from source at
-  the commit pinned in `lake-manifest.json`.
+  not persisted in the checkout. No GitHub Actions cache is used. Dependencies are
+  resolved inside the sandbox at the commits pinned in `lake-manifest.json`, and every
+  declaration that reaches the export, Mathlib's included, is re-checked by all kernels.
 * The elan installer is pinned to a commit and verified by SHA-256. The Lean toolchain
   is pinned in `lean-toolchain` and its git hash is asserted.
 * `lakefile.toml` is declarative. `scripts/source_guard.sh` rejects `sorry`, `axiom`,
